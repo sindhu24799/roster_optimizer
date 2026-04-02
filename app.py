@@ -26,3 +26,27 @@ def generate():
 
 if __name__ == "__main__":
     app.run(debug=True,port=5001)
+
+
+
+
+@app.route('/generate', methods=['POST'])
+def generate():
+
+    file = request.files['file']
+    group_size = int(request.form['group_size'])
+
+    file.save("students.csv")
+
+    result, conflicts = generate_roster(
+        "students.csv",
+        group_size
+    )
+
+    df = pd.DataFrame(result)
+
+    return render_template(
+        'result.html',
+        tables=[df.to_html(classes='data')],
+        conflicts=conflicts
+    )

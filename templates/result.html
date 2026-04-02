@@ -12,6 +12,25 @@
 <br>
 
 <a href="/">Go Back</a>
+<h2>Generated Roster</h2>
+
+{% for table in tables %}
+{{ table|safe }}
+{% endfor %}
+
+<h3>Conflict Report</h3>
+
+{% if conflicts %}
+<ul>
+{% for c in conflicts %}
+<li>{{ c }}</li>
+{% endfor %}
+</ul>
+{% else %}
+<p>No conflicts found ✅</p>
+{% endif %}
+
+<a href="/">Go Back</a>
 
 </body>
 
