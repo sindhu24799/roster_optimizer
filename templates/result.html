@@ -1,37 +1,471 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roster Results · AI Roster Optimizer</title>
+  <meta name="description" content="View your generated student-guide roster and download the CSV." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+    :root {
+      --bg:       #0b0f1a;
+      --surface:  #111827;
+      --card:     rgba(255,255,255,0.04);
+      --border:   rgba(255,255,255,0.08);
+      --accent:   #6366f1;
+      --accent2:  #8b5cf6;
+      --green:    #10b981;
+      --amber:    #f59e0b;
+      --red:      #ef4444;
+      --text:     #f1f5f9;
+      --muted:    #94a3b8;
+      --radius:   14px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem 1rem;
+      overflow-x: hidden;
+    }
+
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(140px);
+      opacity: 0.12;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 600px; height: 600px;
+      background: var(--accent);
+      top: -200px; left: -150px;
+    }
+    body::after {
+      width: 500px; height: 500px;
+      background: var(--accent2);
+      bottom: -150px; right: -100px;
+    }
+
+    .page { position: relative; z-index: 1; max-width: 1000px; margin: 0 auto; }
+
+    /* ── Top bar ── */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .back-link {
+      display: inline-flex; align-items: center; gap: 6px;
+      color: var(--muted); font-size: 0.9rem; font-weight: 500;
+      text-decoration: none;
+      transition: color 0.2s;
+    }
+    .back-link:hover { color: var(--text); }
+    .back-link::before { content: '←'; }
+
+    .actions { display: flex; gap: 10px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 0.6rem 1.2rem;
+      border-radius: 8px;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.875rem; font-weight: 600;
+      cursor: pointer; text-decoration: none;
+      transition: opacity 0.2s, transform 0.15s;
+      border: 1px solid transparent;
+    }
+    .btn:hover { opacity: 0.85; transform: translateY(-1px); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(99,102,241,0.35);
+    }
+    .btn-outline {
+      background: rgba(255,255,255,0.04);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    /* ── Title ── */
+    .page-title {
+      font-size: clamp(1.5rem, 3vw, 2rem);
+      font-weight: 700;
+      background: linear-gradient(135deg, #e0e7ff, #a5b4fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 0.25rem;
+    }
+    .page-sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 2rem; }
+
+    /* ── Stat cards ── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.1rem 1.25rem;
+      backdrop-filter: blur(12px);
+      transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: rgba(99,102,241,0.4); }
+    .stat-value {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+    .stat-label { font-size: 0.78rem; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-badge {
+      display: inline-block;
+      margin-top: 6px;
+      background: rgba(16,185,129,0.15);
+      border: 1px solid rgba(16,185,129,0.3);
+      color: #6ee7b7;
+      font-size: 0.7rem; font-weight: 600;
+      padding: 2px 8px; border-radius: 999px;
+    }
+
+    /* ── Section heading ── */
+    .section-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    .section-title {
+      font-size: 1rem; font-weight: 700;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .section-title .dot {
+      width: 8px; height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* ── Filter bar ── */
+    .filter-bar {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      margin-bottom: 1rem;
+    }
+    .filter-btn {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem; font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .filter-btn.active, .filter-btn:hover {
+      background: rgba(99,102,241,0.15);
+      border-color: rgba(99,102,241,0.45);
+      color: #a5b4fc;
+    }
+
+    /* ── Search ── */
+    .search-wrap { position: relative; margin-bottom: 1rem; }
+    .search-wrap input {
+      width: 100%;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      padding: 0.6rem 0.85rem 0.6rem 2.2rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .search-wrap input:focus { border-color: var(--accent); }
+    .search-wrap::before {
+      content: '🔍';
+      position: absolute;
+      left: 0.7rem; top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.85rem;
+      pointer-events: none;
+    }
+
+    /* ── Table ── */
+    .table-wrap {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      backdrop-filter: blur(12px);
+      margin-bottom: 2rem;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    thead tr { background: rgba(99,102,241,0.1); border-bottom: 1px solid var(--border); }
+    th {
+      text-align: left;
+      padding: 0.85rem 1rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    tbody tr {
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      transition: background 0.15s;
+    }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: rgba(99,102,241,0.06); }
+    td { padding: 0.8rem 1rem; font-size: 0.92rem; }
+
+    /* ── Colored chips ── */
+    .chip {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .chip-guide  { background: rgba(99,102,241,0.15); color: #a5b4fc; border: 1px solid rgba(99,102,241,0.25); }
+    .chip-group  { background: rgba(16,185,129,0.12); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.25); }
+    .chip-branch { background: rgba(245,158,11,0.12); color: #fcd34d; border: 1px solid rgba(245,158,11,0.25); }
+
+    /* ── No-results row ── */
+    .no-results td {
+      text-align: center;
+      color: var(--muted);
+      padding: 2rem;
+    }
+
+    /* ── Conflict panel ── */
+    .conflict-panel {
+      border-radius: var(--radius);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 2rem;
+    }
+    .conflict-panel.ok {
+      background: rgba(16,185,129,0.08);
+      border: 1px solid rgba(16,185,129,0.25);
+    }
+    .conflict-panel.warn {
+      background: rgba(245,158,11,0.08);
+      border: 1px solid rgba(245,158,11,0.25);
+    }
+    .conflict-title { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.5rem; display: flex; align-items: center; gap: 8px; }
+    .conflict-panel.ok .conflict-title { color: #6ee7b7; }
+    .conflict-panel.warn .conflict-title { color: #fcd34d; }
+    .conflict-list { list-style: none; }
+    .conflict-list li {
+      padding: 4px 0;
+      font-size: 0.875rem;
+      color: var(--muted);
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+    }
+    .conflict-list li:last-child { border-bottom: none; }
+    .conflict-list li::before { content: '⚠ '; color: var(--amber); }
+
+    /* ── Guide distribution bar chart ── */
+    .dist-section { margin-bottom: 2rem; }
+    .dist-row {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+    }
+    .dist-name { width: 110px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dist-bar-bg { flex: 1; background: rgba(255,255,255,0.05); border-radius: 999px; height: 8px; overflow: hidden; }
+    .dist-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: width 0.8s cubic-bezier(.4,0,.2,1); }
+    .dist-count { color: var(--text); font-weight: 600; min-width: 24px; text-align: right; }
+
+    @media (max-width: 600px) {
+      .topbar { flex-direction: column; align-items: flex-start; }
+      .stats-row { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
 <body>
+<div class="page">
 
-<h2>Generated Roster</h2>
+  <!-- Top bar -->
+  <div class="topbar">
+    <a href="/" class="back-link">Back to Optimizer</a>
+    <div class="actions">
+      <a href="/export" class="btn btn-outline" id="exportBtn">⬇ Download CSV</a>
+      <a href="/" class="btn btn-primary">✦ New Roster</a>
+    </div>
+  </div>
 
-{% for table in tables %}
-{{ table|safe }}
-{% endfor %}
+  <h1 class="page-title">Generated Roster</h1>
+  <p class="page-sub">
+    Solver status: <strong style="color: {{ '#6ee7b7' if stats.status == 'Optimal' else '#fcd34d' }}">{{ stats.status }}</strong>
+    &nbsp;·&nbsp; {{ stats.total_students }} students across {{ stats.total_guides }} guides
+  </p>
 
-<br>
+  <!-- Stat cards -->
+  <div class="stats-row">
+    <div class="stat-card">
+      <div class="stat-value">{{ stats.total_students }}</div>
+      <div class="stat-label">Students</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value">{{ stats.total_guides }}</div>
+      <div class="stat-label">Guides</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value">{{ stats.group_size }}</div>
+      <div class="stat-label">Group Size</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value">{{ stats.branches }}</div>
+      <div class="stat-label">Branches</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-value">{{ stats.status[0] }}</div>
+      <div class="stat-label">Solution</div>
+      <div class="stat-badge">{{ stats.status }}</div>
+    </div>
+  </div>
 
-<a href="/">Go Back</a>
-<h2>Generated Roster</h2>
+  <!-- Guide distribution mini-chart -->
+  {% if stats.guide_distribution %}
+  <div class="dist-section">
+    <div class="section-head">
+      <div class="section-title"><span class="dot"></span> Guide Distribution</div>
+    </div>
+    {% set max_count = stats.guide_distribution.values() | max %}
+    {% for guide, count in stats.guide_distribution.items() %}
+    <div class="dist-row">
+      <div class="dist-name" title="{{ guide }}">{{ guide }}</div>
+      <div class="dist-bar-bg">
+        <div class="dist-bar-fill" style="width: {{ (count / max_count * 100) | round }}%"></div>
+      </div>
+      <div class="dist-count">{{ count }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
 
-{% for table in tables %}
-{{ table|safe }}
-{% endfor %}
+  <!-- Conflict report -->
+  {% if conflicts %}
+  <div class="conflict-panel warn">
+    <div class="conflict-title">⚠ Conflict Report</div>
+    <ul class="conflict-list">
+      {% for c in conflicts %}
+      <li>{{ c }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}
+  <div class="conflict-panel ok">
+    <div class="conflict-title">✅ No Conflicts Detected</div>
+    <p style="color: var(--muted); font-size: 0.875rem;">All guide capacity constraints are satisfied.</p>
+  </div>
+  {% endif %}
 
-<h3>Conflict Report</h3>
+  <!-- Table section -->
+  <div class="section-head">
+    <div class="section-title"><span class="dot"></span> Assignments</div>
+    <span style="color: var(--muted); font-size: 0.82rem;" id="rowCount"></span>
+  </div>
 
-{% if conflicts %}
-<ul>
-{% for c in conflicts %}
-<li>{{ c }}</li>
-{% endfor %}
-</ul>
-{% else %}
-<p>No conflicts found ✅</p>
-{% endif %}
+  <!-- Filter & search -->
+  <div class="filter-bar" id="filterBar">
+    <button class="filter-btn active" data-guide="all">All</button>
+    {% for guide in stats.guide_distribution.keys() %}
+    <button class="filter-btn" data-guide="{{ guide }}">{{ guide }}</button>
+    {% endfor %}
+  </div>
 
-<a href="/">Go Back</a>
+  <div class="search-wrap">
+    <input type="text" id="searchInput" placeholder="Search student or branch…" />
+  </div>
 
+  <div class="table-wrap">
+    <table id="rosterTable">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Student</th>
+          <th>Branch</th>
+          <th>Guide</th>
+          <th>Group</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        {% for row in results %}
+        <tr data-guide="{{ row.Guide }}">
+          <td style="color: var(--muted);">{{ loop.index }}</td>
+          <td><strong>{{ row.Student }}</strong></td>
+          <td><span class="chip chip-branch">{{ row.Branch }}</span></td>
+          <td><span class="chip chip-guide">{{ row.Guide }}</span></td>
+          <td><span class="chip chip-group">{{ row.Group }}</span></td>
+        </tr>
+        {% else %}
+        <tr class="no-results"><td colspan="5">No assignments found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+  const tbody       = document.getElementById('tbody');
+  const searchInput = document.getElementById('searchInput');
+  const filterBar   = document.getElementById('filterBar');
+  const rowCount    = document.getElementById('rowCount');
+  const allRows     = Array.from(tbody.querySelectorAll('tr[data-guide]'));
+
+  let activeGuide = 'all';
+
+  function applyFilters() {
+    const q = searchInput.value.toLowerCase();
+    let visible = 0;
+
+    allRows.forEach(row => {
+      const text  = row.textContent.toLowerCase();
+      const guide = row.dataset.guide;
+      const matchGuide  = activeGuide === 'all' || guide === activeGuide;
+      const matchSearch = text.includes(q);
+      const show = matchGuide && matchSearch;
+      row.style.display = show ? '' : 'none';
+      if (show) visible++;
+    });
+
+    rowCount.textContent = `Showing ${visible} of ${allRows.length}`;
+  }
+
+  /* Filter buttons */
+  filterBar.addEventListener('click', e => {
+    const btn = e.target.closest('.filter-btn');
+    if (!btn) return;
+    filterBar.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeGuide = btn.dataset.guide;
+    applyFilters();
+  });
+
+  searchInput.addEventListener('input', applyFilters);
+
+  /* Animate distribution bars on load */
+  document.querySelectorAll('.dist-bar-fill').forEach(el => {
+    const w = el.style.width;
+    el.style.width = '0';
+    requestAnimationFrame(() => setTimeout(() => el.style.width = w, 80));
+  });
+
+  applyFilters();
+</script>
 </body>
-
 </html>

@@ -1,29 +1,352 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
-<title>Roster Optimizer</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Roster Optimizer</title>
+  <meta name="description" content="Automatically assign students to guides with optimal balance using AI constraint programming." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0b0f1a;
+      --surface:   #111827;
+      --card:      rgba(255,255,255,0.04);
+      --border:    rgba(255,255,255,0.08);
+      --accent:    #6366f1;
+      --accent2:   #8b5cf6;
+      --text:      #f1f5f9;
+      --muted:     #94a3b8;
+      --error-bg:  rgba(239,68,68,0.12);
+      --error-txt: #fca5a5;
+      --radius:    14px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2rem 1rem;
+      overflow-x: hidden;
+    }
+
+    /* ── Animated background blobs ── */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(120px);
+      opacity: 0.18;
+      pointer-events: none;
+      z-index: 0;
+      animation: drift 12s ease-in-out infinite alternate;
+    }
+    body::before {
+      width: 600px; height: 600px;
+      background: var(--accent);
+      top: -200px; left: -150px;
+    }
+    body::after {
+      width: 500px; height: 500px;
+      background: var(--accent2);
+      bottom: -150px; right: -100px;
+      animation-delay: -6s;
+    }
+    @keyframes drift {
+      to { transform: translate(30px, 30px); }
+    }
+
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    /* ── Header ── */
+    .header { text-align: center; margin-bottom: 2.5rem; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: rgba(99,102,241,0.15);
+      border: 1px solid rgba(99,102,241,0.35);
+      color: #a5b4fc;
+      font-size: 0.75rem; font-weight: 600; letter-spacing: 0.05em;
+      padding: 5px 14px; border-radius: 999px;
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+    }
+    .badge::before { content: '✦'; font-size: 0.65rem; }
+    h1 {
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
+      font-weight: 700;
+      line-height: 1.2;
+      background: linear-gradient(135deg, #e0e7ff 0%, #a5b4fc 50%, #818cf8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin-bottom: 0.75rem;
+    }
+    .subtitle { color: var(--muted); font-size: 1rem; line-height: 1.6; }
+
+    /* ── Card ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 2rem;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    /* ── Flash messages ── */
+    .flash {
+      background: var(--error-bg);
+      border: 1px solid rgba(239,68,68,0.3);
+      color: var(--error-txt);
+      border-radius: 10px;
+      padding: 0.85rem 1.1rem;
+      margin-bottom: 1.5rem;
+      font-size: 0.9rem;
+      display: flex; align-items: flex-start; gap: 8px;
+    }
+    .flash::before { content: '⚠'; flex-shrink: 0; }
+
+    /* ── Upload area ── */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 2rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      position: relative;
+      margin-bottom: 1.5rem;
+    }
+    .upload-zone:hover, .upload-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(99,102,241,0.05);
+    }
+    .upload-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon { font-size: 2rem; margin-bottom: 0.5rem; display: block; }
+    .upload-label { font-weight: 600; color: var(--text); font-size: 0.95rem; }
+    .upload-hint { color: var(--muted); font-size: 0.8rem; margin-top: 4px; }
+    .file-chosen { color: #6ee7b7; font-size: 0.85rem; margin-top: 6px; font-weight: 500; }
+
+    /* ── Form fields ── */
+    .fields-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field.full { grid-column: 1 / -1; }
+    label { font-size: 0.8rem; font-weight: 600; color: var(--muted); letter-spacing: 0.03em; text-transform: uppercase; }
+    input[type="text"], input[type="number"] {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.95rem;
+      padding: 0.65rem 0.85rem;
+      outline: none;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    input:focus {
+      border-color: var(--accent);
+      background: rgba(99,102,241,0.08);
+    }
+    input::placeholder { color: #475569; }
+
+    /* ── Collapsible advanced section ── */
+    .advanced-toggle {
+      background: none; border: none; cursor: pointer;
+      color: var(--muted); font-size: 0.82rem; font-weight: 600;
+      display: flex; align-items: center; gap: 6px;
+      padding: 0; margin-bottom: 1rem;
+      transition: color 0.2s;
+    }
+    .advanced-toggle:hover { color: var(--text); }
+    .chevron { transition: transform 0.25s; display: inline-block; }
+    .chevron.open { transform: rotate(90deg); }
+
+    .advanced-body { display: none; }
+    .advanced-body.show { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+
+    /* ── Submit button ── */
+    .btn-submit {
+      width: 100%;
+      padding: 0.85rem;
+      border: none;
+      border-radius: 10px;
+      font-family: 'Inter', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+      color: #fff;
+      letter-spacing: 0.02em;
+      transition: opacity 0.2s, transform 0.15s, box-shadow 0.2s;
+      box-shadow: 0 4px 24px rgba(99,102,241,0.35);
+      position: relative;
+      overflow: hidden;
+    }
+    .btn-submit:hover { opacity: 0.92; transform: translateY(-1px); box-shadow: 0 8px 32px rgba(99,102,241,0.45); }
+    .btn-submit:active { transform: translateY(0); }
+    .btn-submit.loading::after {
+      content: '';
+      position: absolute; inset: 0;
+      background: rgba(0,0,0,0.2);
+    }
+
+    /* ── Feature pills ── */
+    .features {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      justify-content: center;
+      margin-top: 2rem;
+    }
+    .pill {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 14px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .pill span { color: var(--text); font-weight: 500; }
+
+    @media (max-width: 480px) {
+      .fields-grid { grid-template-columns: 1fr; }
+      .advanced-body.show { grid-template-columns: 1fr; }
+    }
+  </style>
 </head>
-
 <body>
+<div class="wrapper">
 
-<h2>AI Class Roster Optimizer</h2>
+  <header class="header">
+    <div class="badge">AI-Powered</div>
+    <h1>Class Roster Optimizer</h1>
+    <p class="subtitle">Upload your student list and let constraint programming build the perfect guide assignments automatically.</p>
+  </header>
 
-<form action="/generate" method="post" enctype="multipart/form-data">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+      <div class="flash">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
 
-Upload Student CSV:
-<input type="file" name="file">
+  <div class="card">
+    <form id="rosterForm" action="/generate" method="post" enctype="multipart/form-data">
 
-<br><br>
+      <!-- Upload zone -->
+      <div class="upload-zone" id="dropzone">
+        <input type="file" name="file" id="fileInput" accept=".csv" required />
+        <span class="upload-icon">📂</span>
+        <div class="upload-label">Drop your CSV here, or click to browse</div>
+        <div class="upload-hint">Columns: <code>name</code>, <code>branch</code> (optional)</div>
+        <div class="file-chosen" id="fileChosen" style="display:none;"></div>
+      </div>
 
-Group Size:
-<input type="number" name="group_size" value="4">
+      <!-- Basic fields -->
+      <div class="fields-grid">
+        <div class="field full">
+          <label for="guides">Guide Names</label>
+          <input type="text" id="guides" name="guides"
+                 placeholder="e.g. Dr. Sharma, Dr. Mehta, Dr. Rao"
+                 title="Comma-separated guide names. Leave blank to auto-generate." />
+        </div>
+        <div class="field">
+          <label for="group_size">Group Size</label>
+          <input type="number" id="group_size" name="group_size"
+                 value="4" min="1" max="20" required />
+        </div>
+      </div>
 
-<br><br>
+      <!-- Advanced toggle -->
+      <button type="button" class="advanced-toggle" id="advToggle">
+        <span class="chevron" id="chevron">▶</span> Advanced Settings
+      </button>
+      <div class="advanced-body" id="advBody">
+        <div class="field">
+          <label for="min_per_guide">Min Students / Guide</label>
+          <input type="number" id="min_per_guide" name="min_per_guide"
+                 placeholder="Auto" min="1" />
+        </div>
+        <div class="field">
+          <label for="max_per_guide">Max Students / Guide</label>
+          <input type="number" id="max_per_guide" name="max_per_guide"
+                 placeholder="Auto" min="1" />
+        </div>
+      </div>
 
-<button type="submit">Generate Roster</button>
+      <button type="submit" class="btn-submit" id="submitBtn">
+        ✦ Generate Roster
+      </button>
+    </form>
+  </div>
 
-</form>
+  <div class="features">
+    <div class="pill"><span>CP-SAT</span> solver</div>
+    <div class="pill"><span>Branch</span> balancing</div>
+    <div class="pill"><span>Conflict</span> detection</div>
+    <div class="pill"><span>CSV</span> export</div>
+  </div>
 
+</div>
+
+<script>
+  /* File input label update */
+  const fileInput  = document.getElementById('fileInput');
+  const fileChosen = document.getElementById('fileChosen');
+  const dropzone   = document.getElementById('dropzone');
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) {
+      fileChosen.textContent = '✔ ' + fileInput.files[0].name;
+      fileChosen.style.display = 'block';
+    }
+  });
+
+  /* Drag-and-drop highlight */
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+  dropzone.addEventListener('dragleave', ()  => dropzone.classList.remove('drag-over'));
+  dropzone.addEventListener('drop',     e  => {
+    e.preventDefault();
+    dropzone.classList.remove('drag-over');
+    if (e.dataTransfer.files.length) {
+      fileInput.files = e.dataTransfer.files;
+      fileChosen.textContent = '✔ ' + e.dataTransfer.files[0].name;
+      fileChosen.style.display = 'block';
+    }
+  });
+
+  /* Advanced toggle */
+  const advToggle = document.getElementById('advToggle');
+  const advBody   = document.getElementById('advBody');
+  const chevron   = document.getElementById('chevron');
+  advToggle.addEventListener('click', () => {
+    advBody.classList.toggle('show');
+    chevron.classList.toggle('open');
+  });
+
+  /* Loading state on submit */
+  document.getElementById('rosterForm').addEventListener('submit', () => {
+    const btn = document.getElementById('submitBtn');
+    btn.textContent = 'Optimizing…';
+    btn.classList.add('loading');
+    btn.disabled = true;
+  });
+</script>
 </body>
 </html>
